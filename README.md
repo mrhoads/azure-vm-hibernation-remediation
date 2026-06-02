@@ -90,10 +90,12 @@ LOGIC_APP_URL=$(az rest \
 ### Step 3: Deploy the Event Grid Subscription
 
 ```bash
-az deployment group create \
-  --resource-group <resource-group> \
+az deployment sub create \
+  --location <location> \
   --template-file event-grid-subscription.bicep \
-  --parameters logicAppEndpointUrl="$LOGIC_APP_URL"
+  --parameters \
+      resourceGroupName=<resource-group> \
+      logicAppEndpointUrl="$LOGIC_APP_URL"
 ```
 
 ## Event Filtering (Defense-in-Depth)
@@ -180,7 +182,8 @@ This allows the Logic App to handle any VM in the resource group without hard-co
 |------|-------------|
 | `managed-identity.bicep` | Bicep template — creates the user-assigned managed identity and assigns VM Contributor role |
 | `logic-app.bicep` | Bicep template — deploys the Logic App and `azurevm` API Connection |
-| `event-grid-subscription.bicep` | Bicep template — deploys the Event Grid system topic and filtered subscription |
+| `event-grid-subscription.bicep` | Bicep template (subscription-scoped) — deploys the Event Grid system topic and filtered subscription |
+| `event-grid-subscription-rg.bicep` | Resource group module used by `event-grid-subscription.bicep` |
 | `deploy-remediation.sh` | End-to-end deployment script |
 | `test-simulate-allocation-failure.sh` | Test script to simulate the allocation failure event |
 

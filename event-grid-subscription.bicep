@@ -1,8 +1,10 @@
-@description('The name of the Event Grid subscription')
-param eventSubscriptionName string = 'hibernation-allocation-failure'
+targetScope = 'subscription'
 
-@description('The resource group scope for the Event Grid system topic (where the VMs reside)')
-param sourceResourceGroupId string = resourceGroup().id
+@description('The resource group where the Event Grid system topic will be deployed')
+param resourceGroupName string
+
+@description('The name of the Event Grid subscription')
+param eventSubscriptionName string = 'bicep-hibernation-allocation-failure'
 
 @description('The endpoint URL of the Logic App HTTP trigger')
 @secure()
@@ -14,58 +16,17 @@ param maxDeliveryAttempts int = 3
 @description('The event time-to-live in minutes')
 param eventTimeToLiveInMinutes int = 1440
 
-// Event Grid System Topic for Resource Group events
-resource systemTopic 'Microsoft.EventGrid/systemTopics@2022-06-15' = {
-  name: 'hibernation-rg-events'
-  location: 'global'
-  properties: {
-    source: sourceResourceGroupId
-    topicType: 'Microsoft.Resources.ResourceGroups'
+module eventGridResources 'event-grid-subscription-rg.bicep' = {
+  name: 'event-grid-subscription'
+  scope: resourceGroup(resourceGroupName)
+  params: {
+    eventSubscriptionName: eventSubscriptionName
+    sourceResourceGroupId: '/subscriptions/${subscription().subscriptionId}/resourceGroups/${resourceGroupName}'
+    logicAppEndpointUrl: logicAppEndpointUrl
+    maxDeliveryAttempts: maxDeliveryAttempts
+    eventTimeToLiveInMinutes: eventTimeToLiveInMinutes
   }
 }
 
-// Event Grid Subscription with filters for hibernation allocation failures
-resource eventSubscription 'Microsoft.EventGrid/systemTopics/eventSubscriptions@2022-06-15' = {
-  parent: systemTopic
-  name: eventSubscriptionName
-  properties: {
-    destination: {
-      endpointType: 'WebHook'
-      properties: {
-        endpointUrl: logicAppEndpointUrl
-        maxEventsPerBatch: 1
-        preferredBatchSizeInKilobytes: 64
-      }
-    }
-    filter: {
-      // Only listen for resource action failures (not write failures, deletes, etc.)
-      includedEventTypes: [
-        'Microsoft.Resources.ResourceActionFailure'
-      ]
-      // Advanced filters to narrow down to hibernation-specific VM start failures
-      advancedFilters: [
-        {
-          key: 'data.operationName'
-          operatorType: 'StringContains'
-          values: [
-            'virtualMachines/start'
-          ]
-        }
-        {
-          key: 'data.statusMessage'
-          operatorType: 'StringContains'
-          values: [
-            'ZonalAllocationFailed'
-          ]
-        }
-      ]
-    }
-    retryPolicy: {
-      maxDeliveryAttempts: maxDeliveryAttempts
-      eventTimeToLiveInMinutes: eventTimeToLiveInMinutes
-    }
-  }
-}
-
-output systemTopicName string = systemTopic.name
-output eventSubscriptionId string = eventSubscription.id
+output systemTopicName string = eventGridResources.outputs.systemTopicName
+output eventSubscriptionId string = eventGridResources.outputs.eventSubscriptionId
